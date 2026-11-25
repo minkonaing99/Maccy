@@ -17,6 +17,8 @@ nonisolated extension NSPasteboard.PasteboardType: Defaults.Serializable {
 
   // Marks that copy was made from Maccy.
   static let fromMaccy = NSPasteboard.PasteboardType(rawValue: "org.p0deje.Maccy")
+  // Marks that copy was a snippet, so it stays out of history.
+  static let fromSnippet = NSPasteboard.PasteboardType(rawValue: "org.p0deje.Maccy.snippet")
 
   // Types that indicate Microsoft Word bookmarks (links).
   static let microsoftObjectLink = NSPasteboard.PasteboardType(rawValue: "com.microsoft.ObjectLink")

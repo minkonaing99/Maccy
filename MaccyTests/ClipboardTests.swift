@@ -54,6 +54,52 @@ extension SharedStateTests {
       #expect(copies.count == 1)
     }
 
+    @Test("Drops TIFF when PNG is also present")
+    func dropsTiffWithPng() async throws {
+      let png = ImageThumbnailerTests.png(width: 8, height: 8)
+      let copies = try await waitForCopies(after: {
+        pasteboard.declareTypes([.png, .tiff], owner: nil)
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setData(image.tiffRepresentation, forType: .tiff)
+      })
+      let types = Set(try #require(copies.first).contents.map(\.type))
+      #expect(types.contains(NSPasteboard.PasteboardType.png.rawValue))
+      #expect(!types.contains(NSPasteboard.PasteboardType.tiff.rawValue))
+    }
+
+    @Test("Pasting a PNG-only item also offers TIFF")
+    func pngItemOffersTiff() {
+      let item = HistoryItem(contents: [HistoryItemContent(
+        type: NSPasteboard.PasteboardType.png.rawValue,
+        value: ImageThumbnailerTests.png(width: 8, height: 8)
+      )])
+      clipboard.copy(item)
+      // copy() schedules a change check; mark this change as seen so it cannot leak into later tests.
+      clipboard.changeCount = pasteboard.changeCount
+      #expect(pasteboard.data(forType: .tiff) != nil)
+    }
+
+    @Test("Re-copied PNG merges with an older PNG + TIFF item")
+    func pngSupersedesOldPngTiff() {
+      let png = ImageThumbnailerTests.png(width: 8, height: 8)
+      let old = HistoryItem(contents: [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: png),
+        HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation)
+      ])
+      let new = HistoryItem(contents: [HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: png)])
+      #expect(new.supersedes(old))
+    }
+
+    @Test("Ignore snippet copies")
+    func ignoreSnippetCopies() async throws {
+      let copies = try await waitForCopies(expectingCopy: false, after: {
+        pasteboard.declareTypes([.string, .fromSnippet], owner: nil)
+        pasteboard.setString("Faculty of ICT", forType: .string)
+        pasteboard.setString("", forType: .fromSnippet)
+      })
+      #expect(copies.isEmpty)
+    }
+
     @Test("Ignore string with only spaces")
     func ignoreStringWithOnlySpaces() async throws {
       let copies = try await waitForCopies(expectingCopy: false, after: {

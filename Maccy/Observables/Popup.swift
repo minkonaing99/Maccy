@@ -44,9 +44,9 @@ class Popup {
   var extraBottomHeight: CGFloat = 0
   var footerHeight: CGFloat = 0
 
+  // Always the full list height, so a short history does not squash the popup and preview.
   var minimumHeight: CGFloat {
-    // Reserve space for 3 items
-    return suitableHeight(for: 3 * Popup.itemHeight)
+    return suitableHeight(for: Self.maxListHeight)
   }
 
   private var eventsMonitor: Any?
@@ -113,8 +113,17 @@ class Popup {
     return historyListHeight + headerHeight + extraTopHeight + extraBottomHeight + footerHeight
   }
 
+  // Size the list for about this many text rows; older copies are reached by scrolling.
+  static let visibleRows: CGFloat = 8
+  static let rowSpacing: CGFloat = 4
+  // Room for two day headers ("Today", "Older") so they do not eat into the visible rows.
+  static let dayHeaderAllowance: CGFloat = 2 * 22
+  static var maxListHeight: CGFloat {
+    visibleRows * (itemHeight + rowSpacing) + 2 * verticalSeparatorPadding + dayHeaderAllowance
+  }
+
   func resize(height: CGFloat) {
-    self.height = suitableHeight(for: height)
+    self.height = suitableHeight(for: min(height, Self.maxListHeight))
     AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
     needsResize = false
   }

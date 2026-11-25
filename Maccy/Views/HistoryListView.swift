@@ -95,7 +95,8 @@ struct HistoryListView: View {
           .frame(height: Popup.verticalSeparatorPadding)
       }
     }
-    .padding(.top, topSeparatorVisible ? topPadding : 0)
+    // Pins get the same top gap whether or not unpinned history follows (e.g. a filter tab with only pins).
+    .padding(.top, topPinsVisible || pasteStackVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)
 
     ScrollView {
@@ -105,6 +106,7 @@ struct HistoryListView: View {
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
+        .padding(.trailing, 10)
         .task(id: appState.navigator.scrollTarget) {
           guard appState.navigator.scrollTarget != nil else { return }
 

@@ -1,6 +1,5 @@
 import Defaults
 import KeyboardShortcuts
-import Sparkle
 import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -38,11 +37,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ notification: Notification) { // swiftlint:disable:this function_body_length
     #if DEBUG
     if Self.isTesting {
-      SPUUpdater(hostBundle: Bundle.main,
-                 applicationBundle: Bundle.main,
-                 userDriver: SPUStandardUserDriver(hostBundle: Bundle.main, delegate: nil),
-                 delegate: nil)
-      .automaticallyChecksForUpdates = false
       // Start from a clean slate for the isolated testing preferences.
       UserDefaults.standard.removePersistentDomain(forName: Defaults.Keys.testingSuiteName)
     }
@@ -171,6 +165,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     ensureMigration(key: "2026-09-15-remove-unpersistable-contents") {
       _ = try? Storage.shared.removeUnpersistableContents()
+    }
+
+    ensureMigration(key: "2026-11-25-remove-redundant-tiff") {
+      _ = try? Storage.shared.removeRedundantTIFF()
+    }
+
+    ensureMigration(key: "2026-11-25-externalize-contents-v2") {
+      do {
+        _ = try Storage.shared.externalizeContents()
+      } catch {
+        NSLog("Maccy: externalizing contents failed: %@", String(describing: error))
+      }
+    }
+
+    ensureMigration(key: "2026-11-25-compact-ui-defaults") {
+      #if DEBUG
+      // Tests rely on the stock defaults.
+      guard !Self.isTesting else { return }
+      #endif
+      Defaults[.imageMaxHeight] = 32
+      Defaults[.showSpecialSymbols] = false
+      Defaults[.openPreviewAutomatically] = false
+      _ = try? Storage.shared.clearImageTitles()
+      _ = try? Storage.shared.regenerateTextTitles()
+    }
+
+    ensureMigration(key: "2026-11-25-narrow-preview") {
+      #if DEBUG
+      guard !Self.isTesting else { return }
+      #endif
+      Defaults[.previewWidth] = 300
+      AppState.shared.preview.slideoutWidth = 300
     }
 
     // The following defaults are not used in Maccy 2.x

@@ -9,16 +9,8 @@ struct ListHeaderView: View {
   @Environment(AppState.self) private var appState
   @Environment(\.scenePhase) private var scenePhase
 
-  @Default(.showTitle) private var showTitle
-
   var body: some View {
     HStack {
-      if showTitle {
-        Text("Maccy")
-          .foregroundStyle(.secondary)
-          .padding(.leading, 5)
-      }
-
       SearchFieldView(placeholder: "search_placeholder", query: $searchQuery)
         .focused($searchFocused)
         .frame(maxWidth: .infinity)

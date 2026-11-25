@@ -83,6 +83,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
+    AppState.shared.history.deleteExpired()
+    AppState.shared.history.kindFilter = nil
+    AppState.shared.history.now = .now
     let size = Defaults[.windowSize]
     let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
     let finalWidth = min(frame.width, size.width)
@@ -218,6 +221,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   override func close() {
     super.close()
     let appState = AppState.shared
+    QuickLook.shared.close()
+    // The panel is only hidden, so preview views never get onDisappear; drop their bitmaps here.
+    appState.history.items.forEach { $0.releasePreviewImage() }
     appState.preview.state = .closed
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false

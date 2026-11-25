@@ -58,6 +58,7 @@ struct StorageSettingsPane: View {
 
   @Default(.size) private var size
   @Default(.sortBy) private var sortBy
+  @Default(.deleteAfterDays) private var deleteAfterDays
 
   @State private var viewModel = ViewModel()
   @State private var storageSize = Storage.shared.size
@@ -109,6 +110,18 @@ struct StorageSettingsPane: View {
               storageSize = Storage.shared.size
             }
         }
+      }
+
+      Settings.Section(label: { Text(verbatim: "Delete after") }) {
+        Picker("", selection: $deleteAfterDays) {
+          ForEach(HistoryExpiry.dayOptions, id: \.self) { days in
+            Text(verbatim: days == 0 ? "Never" : days == 1 ? "1 day" : "\(days) days")
+          }
+        }
+        .labelsHidden()
+        .frame(width: 160, alignment: .leading)
+        .help(Text(verbatim: "Unpinned items not copied for this long are deleted."))
+        .accessibilityLabel(Text(verbatim: "Delete after"))
       }
 
       Settings.Section(label: { Text("SortBy", tableName: "StorageSettings") }) {

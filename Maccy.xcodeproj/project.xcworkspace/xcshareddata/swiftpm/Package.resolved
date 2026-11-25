@@ -1,5 +1,5 @@
 {
-  "originHash" : "e3df2547fdb5e8125d6dfb2314c9cac7ef744da61dfe12c46972b1666ecedb5b",
+  "originHash" : "c87ef91eb09c84d6a3055ba0db7078026726ed4c60c2ae4146a31e29cc30135d",
   "pins" : [
     {
       "identity" : "defaults",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "00a7465a0668a87fa159e779b9d80f1f9652357e",
         "version" : "9.0.9"
-      }
-    },
-    {
-      "identity" : "fuse-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/krisk/fuse-swift",
-      "state" : {
-        "revision" : "26ba868691b2d8b7bf2b1322951eb591be70ccca",
-        "version" : "1.4.0"
       }
     },
     {
@@ -53,15 +44,6 @@
       "state" : {
         "revision" : "f41475771f65379ca10852c95119a7f53f0de5a5",
         "version" : "3.1.2"
-      }
-    },
-    {
-      "identity" : "sparkle",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/sparkle-project/Sparkle",
-      "state" : {
-        "revision" : "eef1a539a373c1f1a320624b1130fc5de7b2e100",
-        "version" : "2.10.0"
       }
     },
     {

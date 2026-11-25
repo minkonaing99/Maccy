@@ -72,12 +72,13 @@ extension SharedStateTests {
     }
 
     // We also need to add test for image with width bigger than max width.
-    @Test("Image with height bigger than max height")
+    @Test("Image taller than the thumbnail box is scaled to the box height")
     func imageWithHeightBiggerThanMaxHeight() throws {
       let image = try #require(NSImage(named: "NSApplicationIcon"))
       let itemDecorator = historyItemDecorator(image)
       itemDecorator.sizeImages()
-      #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: 40, height: 40))
+      let side = HistoryItemDecorator.thumbnailImageSize.height
+      #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: side, height: side))
     }
 
     @Test("File", arguments: ["/tmp/foo.bar", "/tmp/产品培训/产品培训.txt"])
@@ -95,6 +96,103 @@ extension SharedStateTests {
       #expect(itemDecorator.title == "")
       #expect(itemDecorator.previewImage == nil)
       #expect(itemDecorator.thumbnailImage == nil)
+    }
+
+    @Test("Thumbnail does not keep the full image")
+    func thumbnailIsSmall() throws {
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = [HistoryItemContent(
+        type: NSPasteboard.PasteboardType.png.rawValue,
+        value: ImageThumbnailerTests.png(width: 3000, height: 2000)
+      )]
+      let itemDecorator = HistoryItemDecorator(item)
+      itemDecorator.sizeImages()
+      let thumbnail = try #require(itemDecorator.thumbnailImage)
+      let pixels = try #require(thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil))
+      #expect(pixels.width <= 2 * 340)
+      #expect(itemDecorator.pixelSize == CGSize(width: 3000, height: 2000))
+    }
+
+    @Test("Preview image is sized to the preview pane, not the screen")
+    func previewFitsPane() throws {
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = [HistoryItemContent(
+        type: NSPasteboard.PasteboardType.png.rawValue,
+        value: ImageThumbnailerTests.png(width: 5120, height: 2880)
+      )]
+      let itemDecorator = HistoryItemDecorator(item)
+      itemDecorator.sizeImages()
+      let preview = try #require(itemDecorator.previewImage)
+      let pixels = try #require(preview.cgImage(forProposedRect: nil, context: nil, hints: nil))
+      #expect(preview.size.width <= Defaults[.previewWidth])
+      #expect(CGFloat(pixels.width) <= 2 * Defaults[.previewWidth])
+    }
+
+    @Test("Preview image can be released")
+    func releasePreview() throws {
+      let itemDecorator = historyItemDecorator(try #require(NSImage(named: "StatusBarMenuImage")))
+      itemDecorator.sizeImages()
+      #expect(itemDecorator.previewImage != nil)
+      itemDecorator.releasePreviewImage()
+      #expect(itemDecorator.previewImage == nil)
+      #expect(itemDecorator.thumbnailImage != nil)
+    }
+
+    @Test("File name and folder")
+    func fileNameAndFolder() {
+      let itemDecorator = historyItemDecorator(URL(fileURLWithPath: "/Users/someone/Docs/to_read.pdf"))
+      #expect(itemDecorator.fileName == "to_read.pdf")
+      #expect(itemDecorator.fileFolder == "~/Docs")
+    }
+
+    @Test("iCloud Drive folder is shortened")
+    func iCloudFolder() {
+      let path = "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/uni/to_read.pdf"
+      let itemDecorator = historyItemDecorator(URL(fileURLWithPath: path))
+      #expect(itemDecorator.fileFolder == "iCloud Drive/uni")
+    }
+
+    @Test("Several files show first name and count")
+    func severalFiles() {
+      let urls = ["/tmp/a.pdf", "/tmp/b.pdf", "/tmp/c.pdf"].map { URL(fileURLWithPath: $0) }
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = urls.map {
+        HistoryItemContent(type: NSPasteboard.PasteboardType.fileURL.rawValue, value: $0.dataRepresentation)
+      }
+      let itemDecorator = HistoryItemDecorator(item)
+      #expect(itemDecorator.fileName == "a.pdf +2")
+      #expect(itemDecorator.fileFolder == "/tmp")
+    }
+
+    @Test("Text has no file name")
+    func textHasNoFileName() {
+      let itemDecorator = historyItemDecorator("foo")
+      #expect(itemDecorator.fileName == nil)
+      #expect(itemDecorator.fileFolder == nil)
+    }
+
+    @Test("Image label uses first line of recognized text")
+    func imageLabelFromText() throws {
+      let itemDecorator = historyItemDecorator(try #require(NSImage(named: "StatusBarMenuImage")))
+      itemDecorator.sizeImages()
+      itemDecorator.title = "  Hello there\nsecond line"
+      #expect(itemDecorator.imageLabel == "Hello there")
+    }
+
+    @Test("Image label falls back to app and time")
+    func imageLabelFallback() throws {
+      let itemDecorator = historyItemDecorator(try #require(NSImage(named: "StatusBarMenuImage")))
+      itemDecorator.sizeImages()
+      itemDecorator.title = ""
+      #expect(itemDecorator.imageLabel == "Finder - 12:41")
+    }
+
+    @Test("Text has no image label")
+    func textHasNoImageLabel() {
+      #expect(historyItemDecorator("foo").imageLabel == nil)
     }
 
     @Test("Unpinned by default")

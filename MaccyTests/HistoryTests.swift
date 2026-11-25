@@ -245,6 +245,130 @@ extension SharedStateTests {
       try assertStorageCounts(items: 0, contents: 0)
     }
 
+    @Test("Kind filter shows only matching items")
+    func kindFilter() {
+      defer { history.kindFilter = nil }
+      let text = history.add(historyItem("foo"))
+      let link = history.add(historyItem("https://maccy.app"))
+      history.kindFilter = .link
+      #expect(history.items.toArray() == [link])
+      history.kindFilter = .text
+      #expect(history.items.toArray() == [text])
+      history.kindFilter = nil
+      #expect(history.items.toArray() == [link, text])
+    }
+
+    @Test("Kind filter combines with search")
+    func kindFilterWithSearch() {
+      defer {
+        history.kindFilter = nil
+        history.searchQuery = ""
+      }
+      history.add(historyItem("foo"))
+      let fooLink = history.add(historyItem("https://foo.app"))
+      history.add(historyItem("https://bar.app"))
+      history.searchQuery = "foo"
+      history.kindFilter = .link
+      #expect(history.items.toArray() == [fooLink])
+    }
+
+    @Test("Shortcut numbers follow the filtered list")
+    func kindFilterShortcuts() {
+      defer { history.kindFilter = nil }
+      let link = history.add(historyItem("https://maccy.app"))
+      let text = history.add(historyItem("foo"))
+      history.kindFilter = .link
+      #expect(link.shortcuts.first?.key == .one)
+      #expect(text.shortcuts.isEmpty)
+    }
+
+    @Test("Deleting expired keeps fresh and pinned items")
+    func deletingExpired() {
+      let savedDays = Defaults[.deleteAfterDays]
+      defer { Defaults[.deleteAfterDays] = savedDays }
+      Defaults[.deleteAfterDays] = 7
+      let old = history.add(historyItem("old"))
+      old.item.lastCopiedAt = Date.now.addingTimeInterval(-8 * 86_400)
+      let oldPinned = history.add(historyItem("old pinned"))
+      oldPinned.item.lastCopiedAt = old.item.lastCopiedAt
+      history.togglePin(oldPinned)
+      let fresh = history.add(historyItem("fresh"))
+      history.deleteExpired()
+      #expect(Set(history.items.toArray()) == Set([fresh, oldPinned]))
+    }
+
+    @Test("Secret is deleted after its lifetime")
+    func secretExpires() async throws {
+      let saved = (Defaults[.detectSecrets], Defaults[.secretLifetime])
+      defer { (Defaults[.detectSecrets], Defaults[.secretLifetime]) = saved }
+      Defaults[.detectSecrets] = true
+      Defaults[.secretLifetime] = 0.2
+      let normal = history.add(historyItem("hello"))
+      let secret = history.add(historyItem(SecretDetectorTests.secrets[1]))
+      #expect(history.items.toArray() == [secret, normal])
+      try await Task.sleep(for: .milliseconds(600))
+      #expect(history.items.toArray() == [normal])
+    }
+
+    @Test("Pinned secret is kept")
+    func pinnedSecretKept() async throws {
+      let saved = (Defaults[.detectSecrets], Defaults[.secretLifetime])
+      defer { (Defaults[.detectSecrets], Defaults[.secretLifetime]) = saved }
+      Defaults[.detectSecrets] = true
+      Defaults[.secretLifetime] = 0.2
+      let secret = history.add(historyItem(SecretDetectorTests.secrets[1]))
+      history.togglePin(secret)
+      try await Task.sleep(for: .milliseconds(600))
+      #expect(history.items.contains(secret))
+    }
+
+    @Test("Secrets left from a previous run are deleted on load")
+    func secretDeletedOnLoad() async throws {
+      let saved = (Defaults[.detectSecrets], Defaults[.secretLifetime])
+      defer { (Defaults[.detectSecrets], Defaults[.secretLifetime]) = saved }
+      Defaults[.detectSecrets] = true
+      Defaults[.secretLifetime] = 60
+      history.add(historyItem("hello"))
+      history.add(historyItem(SecretDetectorTests.secrets[1]))
+      try await history.load()
+      #expect(history.items.map(\.title) == ["hello"])
+    }
+
+    @Test("Secrets are kept when detection is off")
+    func secretKeptWhenOff() async throws {
+      let saved = (Defaults[.detectSecrets], Defaults[.secretLifetime])
+      defer { (Defaults[.detectSecrets], Defaults[.secretLifetime]) = saved }
+      Defaults[.detectSecrets] = false
+      Defaults[.secretLifetime] = 0.2
+      let secret = history.add(historyItem(SecretDetectorTests.secrets[1]))
+      try await Task.sleep(for: .milliseconds(600))
+      #expect(history.items.contains(secret))
+    }
+
+    @Test("Snippets tab lists snippets and searches names")
+    func snippetsTab() {
+      let saved = Defaults[.snippets]
+      defer {
+        Defaults[.snippets] = saved
+        history.kindFilter = nil
+        history.searchQuery = ""
+      }
+      Defaults[.snippets] = [
+        Snippet(name: "Student ID", text: "6512345"),
+        Snippet(name: "Faculty address", text: "999 Phutthamonthon")
+      ]
+      history.add(historyItem("not a snippet"))
+
+      history.kindFilter = .snippet
+      #expect(history.items.map(\.item.text) == ["6512345", "999 Phutthamonthon"])
+      #expect(history.items.first?.shortcuts.first?.key == .one)
+
+      history.searchQuery = "address"
+      history.kindFilter = nil
+      history.kindFilter = .snippet
+      #expect(history.items.map(\.item.text) == ["999 Phutthamonthon"])
+    }
+
     @Test("Max size")
     func maxSize() throws {
       var items: [HistoryItemDecorator] = []

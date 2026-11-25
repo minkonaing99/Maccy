@@ -12,6 +12,25 @@ struct HeaderView: View {
   }
 
   var body: some View {
+    VStack(spacing: 6) {
+      searchRow
+      KindFilterView(history: appState.history)
+        .padding(.horizontal, Popup.horizontalPadding)
+        .opacity(appState.searchVisible ? 1 : 0)
+        .allowsHitTesting(appState.searchVisible)
+        .accessibilityHidden(!appState.searchVisible)
+    }
+    .padding(.top, Popup.verticalPadding)
+    // Gap below the filter chips so a selected first row never touches them.
+    .padding(.bottom, appState.searchVisible ? 6 : 0)
+    .padding(.horizontal, 10)
+    .animation(.default.speed(3), value: appState.navigator.leadSelection)
+    .background(.clear)
+    .frame(maxHeight: !appState.searchVisible ? 0 : nil, alignment: .top)
+    .readHeight(appState, into: \.popup.headerHeight)
+  }
+
+  private var searchRow: some View {
     HStack(alignment: .top, spacing: 0) {
       HStack(alignment: .center, spacing: 0) {
         ListHeaderView(
@@ -40,11 +59,5 @@ struct HeaderView: View {
       .accessibilityHidden(!appState.searchVisible)
       .layoutPriority(1)
     }
-    .padding(.top, Popup.verticalPadding)
-    .padding(.horizontal, 10)
-    .animation(.default.speed(3), value: appState.navigator.leadSelection)
-    .background(.clear)
-    .frame(maxHeight: !appState.searchVisible ? 0 : nil, alignment: .top)
-    .readHeight(appState, into: \.popup.headerHeight)
   }
 }

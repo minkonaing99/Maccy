@@ -24,12 +24,29 @@ struct FooterView: View {
         .padding(.horizontal, Popup.horizontalSeparatorPadding)
         .padding(.bottom, Popup.verticalSeparatorPadding)
 
+      // One row instead of three stacked rows, so the footer leaves room for history.
+      HStack(spacing: 4) {
+        clearItems
+        ForEach(footer.items.suffix(from: 2)) { item in
+          FooterItemView(item: item)
+            .frame(maxWidth: .infinity)
+        }
+      }
+    }
+    .invisible(!showFooter)
+    .frame(maxHeight: showFooter ? nil : 0)
+    .padding(.bottom, showFooter ? Popup.verticalPadding : 0)
+    .readHeight(appState, into: \.popup.footerHeight)
+  }
+
+  private var clearItems: some View {
       ZStack {
         FooterItemView(item: footer.items[0])
           .invisible(!showClear)
         FooterItemView(item: footer.items[1])
           .invisible(!showClearAll)
       }
+      .frame(maxWidth: .infinity)
       .onChange(of: modifierFlags.flags) {
         if clearAllModifiersPressed {
           showClear = false
@@ -49,14 +66,5 @@ struct FooterView: View {
           }
         }
       }
-
-      ForEach(footer.items.suffix(from: 2)) { item in
-        FooterItemView(item: item)
-      }
-    }
-    .invisible(!showFooter)
-    .frame(maxHeight: showFooter ? nil : 0)
-    .padding(.bottom, showFooter ? Popup.verticalPadding : 0)
-    .readHeight(appState, into: \.popup.footerHeight)
   }
 }

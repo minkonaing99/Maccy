@@ -5,20 +5,6 @@ import Defaults
 
 private final class BundleToken {}
 
-private func textImage(_ text: String) -> NSImage {
-  let string = NSAttributedString(string: text, attributes: [
-    .font: NSFont.boldSystemFont(ofSize: 48),
-    .foregroundColor: NSColor.black
-  ])
-  let size = NSSize(width: string.size().width + 40, height: string.size().height + 40)
-  return NSImage(size: size, flipped: false) { rect in
-    NSColor.white.setFill()
-    rect.fill()
-    string.draw(at: NSPoint(x: 20, y: 20))
-    return true
-  }
-}
-
 private let stringTitleCases: [(input: String, title: String)] = [
   ("foo", "foo"),
   ("   foo bar   ", "···foo bar···"),
@@ -75,16 +61,6 @@ extension SharedStateTests {
       #expect(historyItem(image).title == "")
     }
 
-    @Test("Image title becomes the recognized text")
-    func imageTitleBecomesRecognizedText() async throws {
-      let item = historyItem(textImage("Hello Maccy"))
-      let deadline = ContinuousClock.now + .seconds(10)
-      while item.title.isEmpty && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(100))
-      }
-      #expect(item.title == "Hello Maccy")
-    }
-
     @Test("Title for file", arguments: ["/tmp/foo.bar", "/tmp/产品培训/产品培训.txt"])
     func file(path: String) {
       let url = URL(fileURLWithPath: path)
@@ -127,9 +103,7 @@ extension SharedStateTests {
       let item = HistoryItem()
       Storage.shared.context.insert(item)
       item.contents = [fileURLContent, universalClipboardContent]
-      let image = try #require(item.image)
-      let expected = try #require(NSImage(data: try Data(contentsOf: url)))
-      #expect(image.tiffRepresentation == expected.tiffRepresentation)
+      #expect(try #require(item.imageData) == (try Data(contentsOf: url)))
     }
 
     @Test("File from Universal Clipboard")

@@ -18,8 +18,10 @@ class AppState: Sendable {
   var preview: SlideoutController
 
   var isEditingItem: Bool = false
+  // Quick Look takes key focus; the popup stays open behind it.
+  var isQuickLookOpen: Bool = false
   var suppressPopupAutoClose: Bool {
-    return navigator.isDragAndDropInProgress || isEditingItem
+    return navigator.isDragAndDropInProgress || isEditingItem || isQuickLookOpen
   }
 
   var searchVisible: Bool {
@@ -37,7 +39,6 @@ class AppState: Sendable {
     return title.shortened(to: 20)
   }
 
-  private let about = About()
   private var settingsWindowController: SettingsWindowController?
 
   init(history: History, footer: Footer) {
@@ -106,10 +107,6 @@ class AppState: Sendable {
     }
   }
 
-  func openAbout() {
-    about.openAbout(nil)
-  }
-
   @MainActor
   func openPreferences() { // swiftlint:disable:this function_body_length
     if settingsWindowController == nil {
@@ -118,7 +115,8 @@ class AppState: Sendable {
       let appearanceTitle = NSLocalizedString("Title", tableName: "AppearanceSettings", comment: "")
       let ignoreTitle = NSLocalizedString("Title", tableName: "IgnoreSettings", comment: "")
       let advancedTitle = NSLocalizedString("Title", tableName: "AdvancedSettings", comment: "")
-      let toolbarTitles = [generalTitle, storageTitle, appearanceTitle, ignoreTitle, advancedTitle]
+      let snippetsTitle = "Snippets"
+      let toolbarTitles = [generalTitle, storageTitle, snippetsTitle, appearanceTitle, ignoreTitle, advancedTitle]
       let titleAttributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
       let titleWidth = toolbarTitles.reduce(CGFloat.zero) {
         $0 + ($1 as NSString).size(withAttributes: titleAttributes).width
@@ -143,6 +141,14 @@ class AppState: Sendable {
             toolbarIcon: NSImage.externaldrive!
           ) {
             StorageSettingsPane()
+              .frame(minWidth: minimumWidth)
+          },
+          Settings.Pane(
+            identifier: Settings.PaneIdentifier.snippets,
+            title: snippetsTitle,
+            toolbarIcon: NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil) ?? NSImage()
+          ) {
+            SnippetsSettingsPane()
               .frame(minWidth: minimumWidth)
           },
           Settings.Pane(

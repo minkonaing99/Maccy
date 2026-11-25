@@ -24,11 +24,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
   var pinnedItems: [HistoryItemDecorator] {
-    searchQuery.isEmpty ? allPinnedItems : filteredPinnedItems
+    isFiltering ? filteredPinnedItems : allPinnedItems
   }
   var unpinnedItems: [HistoryItemDecorator] {
-    searchQuery.isEmpty ? allUnpinnedItems : filteredUnpinnedItems
+    isFiltering ? filteredUnpinnedItems : allUnpinnedItems
   }
+  private var isFiltering: Bool { !searchQuery.isEmpty || kindFilter != nil }
   var availablePins: [String] { pinManager.availablePins }
 
   var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
@@ -48,6 +49,61 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
         AppState.shared.popup.needsResize = true
       }
+    }
+  }
+
+  var kindFilter: ItemKind? {
+    didSet(previousKindFilter) {
+      guard kindFilter != previousKindFilter else { return }
+      updateSearchResults()
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+      AppState.shared.popup.needsResize = true
+    }
+  }
+
+  // Steps through All, then each kind, wrapping at both ends.
+  func cycleKindFilter(by step: Int) {
+    let tabs: [ItemKind?] = [nil] + ItemKind.tabs.map(Optional.some)
+    let current = tabs.firstIndex(of: kindFilter) ?? 0
+    kindFilter = tabs[(current + step + tabs.count) % tabs.count]
+  }
+
+  // Reference time for relative labels and day groups; refreshed each time the popup opens.
+  var now = Date.now
+
+  var kindCounts: [ItemKind: Int] {
+    var counts: [ItemKind: Int] = [:]
+    for item in allPinnedItems + allUnpinnedItems {
+      counts[item.kind, default: 0] += 1
+    }
+    let snippetCount = Defaults[.snippets].count
+    if snippetCount > 0 {
+      counts[.snippet] = snippetCount
+    }
+    return counts
+  }
+
+  @MainActor
+  func deleteExpired() {
+    let expired = Set(HistoryExpiry.expired(allUnpinnedItems.map(\.item), now: .now, days: Defaults[.deleteAfterDays]))
+    guard !expired.isEmpty else { return }
+
+    allUnpinnedItems.filter { expired.contains($0.item) }.forEach(delete)
+  }
+
+  @MainActor
+  private func isUnpinnedSecret(_ item: HistoryItemDecorator) -> Bool {
+    guard Defaults[.detectSecrets], item.isUnpinned, let text = item.item.text else { return false }
+    return SecretDetector.isSecret(text)
+  }
+
+  @MainActor
+  private func scheduleSecretDeletion(_ item: HistoryItemDecorator) {
+    let lifetime = Defaults[.secretLifetime]
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(lifetime))
+      guard let self, Defaults[.detectSecrets], item.isUnpinned, allUnpinnedItems.contains(item) else { return }
+      delete(item)
     }
   }
 
@@ -107,17 +163,17 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
     }
 
+    // Snippet rows are built from Defaults; rebuild them when snippets are added or edited.
     Task {
-      for await _ in Defaults.updates(.showSpecialSymbols, initial: false) {
-        updateTitlesForSpecialSymbols()
+      for await _ in Defaults.updates(.snippets, initial: false) where kindFilter == .snippet {
+        updateSearchResults()
+        AppState.shared.popup.needsResize = true
       }
     }
 
     Task {
-      for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
-        for item in items {
-          item.cleanupImages()
-        }
+      for await _ in Defaults.updates(.showSpecialSymbols, initial: false) {
+        updateTitlesForSpecialSymbols()
       }
     }
   }
@@ -133,6 +189,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredUnpinnedItems = allUnpinnedItems
 
     limitHistorySize(to: Defaults[.size])
+    deleteExpired()
+    allUnpinnedItems.filter(isUnpinnedSecret).forEach(delete)
 
     updateShortcuts()
     // Ensure that panel size is proper *after* loading all items.
@@ -187,10 +245,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         }
       }
       deleteFromStorage(existingHistoryItem)
-    } else {
-      Task {
-        Notifier.notify(body: item.title, sound: .write)
-      }
     }
 
     // Remove exceeding items. Do this after the item is added to avoid removing something
@@ -210,12 +264,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       itemDecorator = HistoryItemDecorator(item)
       insertUnpinned(itemDecorator)
+      if isUnpinnedSecret(itemDecorator) {
+        scheduleSecretDeletion(itemDecorator)
+      }
     }
 
-    if searchQuery.isEmpty {
-      updateUnpinnedShortcuts()
-    } else {
+    if isFiltering {
       updateSearchResults()
+    } else {
+      updateUnpinnedShortcuts()
     }
     AppState.shared.popup.needsResize = true
     return itemDecorator
@@ -301,7 +358,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func delete(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+    guard let item, isStored(item) else { return }
 
     cleanup(item)
     withLogging("Removing history item") {
@@ -468,7 +525,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func togglePin(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+    guard let item, isStored(item) else { return }
 
     let wasPinned = item.isPinned
     pinManager.toggle(item)
@@ -481,6 +538,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     searchQuery = ""
+    if kindFilter != nil {
+      updateSearchResults()
+    }
     updateUnpinnedShortcuts()
     if item.isUnpinned {
       AppState.shared.navigator.scrollTarget = item.id
@@ -489,7 +549,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func movePin(from source: IndexSet, to destination: Int) {
-    guard searchQuery.isEmpty else { return }
+    guard !isFiltering else { return }
     pinManager.move(from: source, to: destination)
   }
 
@@ -501,6 +561,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     pinManager.updatePin(of: itemDecorator, to: pin)
     if !wasPinned && itemDecorator.isPinned {
       allUnpinnedItems.removeAll { $0 == itemDecorator }
+    }
+    if isFiltering {
+      updateSearchResults()
     }
     updateShortcuts()
   }
@@ -522,12 +585,25 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     return nil
   }
 
+  private func matchesKind(_ item: HistoryItemDecorator) -> Bool {
+    guard let kindFilter else { return true }
+    return item.kind == kindFilter
+  }
+
   private func updateSearchResults() {
+    if kindFilter == .snippet {
+      let snippetItems = Defaults[.snippets].map { HistoryItemDecorator($0.historyItem) }
+      filteredPinnedItems = []
+      filteredUnpinnedItems = filteredItems(from: search.search(string: searchQuery, within: snippetItems))
+      updateUnpinnedShortcuts()
+      return
+    }
+
     filteredPinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: allPinnedItems)
+      from: search.search(string: searchQuery, within: allPinnedItems.filter(matchesKind))
     )
     filteredUnpinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: allUnpinnedItems)
+      from: search.search(string: searchQuery, within: allUnpinnedItems.filter(matchesKind))
     )
 
     updateUnpinnedShortcuts()
@@ -546,6 +622,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     where predicate: (HistoryItemDecorator) -> Bool
   ) -> HistoryItemDecorator? {
     allPinnedItems.first(where: predicate) ?? allUnpinnedItems.first(where: predicate)
+  }
+
+  // Snippet rows are transient and must not reach storage or pins.
+  private func isStored(_ item: HistoryItemDecorator) -> Bool {
+    firstStoredItem(where: { $0 == item }) != nil
   }
 
   private func insertUnpinned(_ item: HistoryItemDecorator) {
@@ -579,7 +660,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   private func updateUnpinnedShortcuts() {
     let shortcutItems = unpinnedItems.filter(\.isVisible)
-    for item in shortcutItems {
+    for item in allUnpinnedItems where !item.shortcuts.isEmpty {
       item.shortcuts = []
     }
 

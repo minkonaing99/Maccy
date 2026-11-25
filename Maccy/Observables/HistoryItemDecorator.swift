@@ -12,8 +12,12 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return lhs.id == rhs.id
   }
 
-  static var previewImageSize: NSSize { NSScreen.forPopup?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
-  static var thumbnailImageSize: NSSize { NSSize(width: 340, height: Defaults[.imageMaxHeight]) }
+  // The preview pane is previewWidth wide; sizing to the whole screen decoded 5K screenshots at full resolution.
+  static var previewImageSize: NSSize {
+    NSSize(width: Defaults[.previewWidth], height: NSScreen.forPopup?.visibleFrame.height ?? 1536)
+  }
+  // One fixed box for every thumbnail: titles line up and image rows stay text-row height.
+  static var thumbnailImageSize: NSSize { NSSize(width: 40, height: Popup.itemHeight - 2) }
 
   let id = UUID()
 
@@ -41,7 +45,22 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { item.hasImageContent }
+
+  // Contents never change after copy, so the kind is computed once instead of decoding text per filter pass.
+  @ObservationIgnored
+  private(set) lazy var kind: ItemKind = ItemKind.of(item)
+
+  @ObservationIgnored
+  private(set) lazy var pixelSize: CGSize? = item.imageData.flatMap(ImageThumbnailer.pixelSize)
+
+  @MainActor
+  func releasePreviewImage() {
+    guard previewImage != nil || previewImageGenerationTask != nil else { return }
+    previewImageGenerationTask?.cancel()
+    previewImageGenerationTask = nil
+    previewImage = nil
+  }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
@@ -60,6 +79,50 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   // 10k characters seems to be more than enough on large displays
   var text: String { previewText.string.shortened(to: 10_000) }
+
+  private static let timeFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm"
+    return formatter
+  }()
+
+  private var displayedFileURLs: [URL] {
+    item.universalClipboard ? [] : item.fileURLs
+  }
+
+  var fileName: String? {
+    guard let first = displayedFileURLs.first else { return nil }
+
+    let name = ScreenshotName.short(first.lastPathComponent)
+    let others = displayedFileURLs.count - 1
+    return others > 0 ? "\(name) +\(others)" : name
+  }
+
+  var fileFolder: String? {
+    guard let first = displayedFileURLs.first else { return nil }
+
+    return first.deletingLastPathComponent().path
+      .replacingOccurrences(of: "^/Users/[^/]+", with: "~", options: .regularExpression)
+      .replacingOccurrences(of: "~/Library/Mobile Documents/com~apple~CloudDocs", with: "iCloud Drive")
+  }
+
+  var imageLabel: String? {
+    guard thumbnailImage != nil else { return nil }
+    if let fileName {
+      return fileName
+    }
+
+    let firstLine = title
+      .split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .first { !$0.isEmpty }
+    if let firstLine {
+      return firstLine
+    }
+
+    let time = Self.timeFormatter.string(from: item.lastCopiedAt)
+    return [application, time].compactMap { $0 }.joined(separator: " - ")
+  }
 
   var isPinned: Bool { item.pin != nil }
   var isUnpinned: Bool { item.pin == nil }
@@ -83,8 +146,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
-      let size = image.pixelSize
+    if hasImage, let size = pixelSize {
       parts.append(
         String(
           format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
@@ -126,7 +188,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard thumbnailImage == nil else {
@@ -136,13 +198,14 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     thumbnailImageGenerationTask = Task { [weak self] in
+      guard !Task.isCancelled else { return }
       self?.generateThumbnailImage()
     }
   }
 
   @MainActor
   func ensurePreviewImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard previewImage == nil else {
@@ -152,6 +215,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     previewImageGenerationTask = Task { [weak self] in
+      guard !Task.isCancelled else { return }
       self?.generatePreviewImage()
     }
   }
@@ -170,27 +234,26 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   func cleanupImages() {
     thumbnailImageGenerationTask?.cancel()
     previewImageGenerationTask?.cancel()
+    thumbnailImageGenerationTask = nil
+    previewImageGenerationTask = nil
     thumbnailImage?.recache()
     previewImage?.recache()
     thumbnailImage = nil
     previewImage = nil
-    item.clearDecodedImageCache()
   }
 
   @MainActor
   private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
+    thumbnailImage = item.imageData.flatMap {
+      ImageThumbnailer.thumbnail(of: $0, fitting: HistoryItemDecorator.thumbnailImageSize)
     }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
   }
 
   @MainActor
   private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
+    previewImage = item.imageData.flatMap {
+      ImageThumbnailer.thumbnail(of: $0, fitting: HistoryItemDecorator.previewImageSize)
     }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
   }
 
   @MainActor

@@ -13,6 +13,8 @@ class Clipboard {
   private let pasteboard = NSPasteboard.general
 
   private var timer: Timer?
+  // Pasteboard owners are not retained by AppKit.
+  private var tiffProvider: TIFFProvider?
 
   private let dynamicTypePrefix = "dyn."
   private let microsoftSourcePrefix = "com.microsoft.ole.source."
@@ -109,12 +111,26 @@ class Clipboard {
     }
     pasteboard.writeObjects(fileURLItems)
 
+    // TIFF is not stored for screenshots; promise it and build it only if a paste target asks for it.
+    let types = Set(contents.map(\.type))
+    if types.contains(NSPasteboard.PasteboardType.png.rawValue),
+       !types.contains(NSPasteboard.PasteboardType.tiff.rawValue),
+       let png = contents.first(where: { $0.type == NSPasteboard.PasteboardType.png.rawValue })?.value {
+      tiffProvider = TIFFProvider(png: png)
+      pasteboard.addTypes([.tiff], owner: tiffProvider)
+    } else {
+      tiffProvider = nil
+    }
+
     pasteboard.setString("", forType: .fromMaccy)
     pasteboard.setString(item.application ?? "", forType: .source)
+    // clearFormatting drops unknown types, so re-add the snippet marker explicitly.
+    if item.contents.contains(where: { $0.type == NSPasteboard.PasteboardType.fromSnippet.rawValue }) {
+      pasteboard.setString("", forType: .fromSnippet)
+    }
     sync()
 
     Task {
-      Notifier.notify(body: item.title, sound: .knock)
       checkForChangesInPasteboard()
     }
   }
@@ -171,6 +187,10 @@ class Clipboard {
       AppState.shared.history.interruptPasteStack()
     }
 
+    if pasteboard.types?.contains(.fromSnippet) == true {
+      return
+    }
+
     if Defaults[.ignoreEvents] {
       if Defaults[.ignoreOnlyNextEvent] {
         Defaults[.ignoreEvents] = false
@@ -209,6 +229,11 @@ class Clipboard {
       types = types
         .subtracting(disabledTypes)
         .filter(isPersistable)
+
+      // Screenshots carry the same picture as PNG and as uncompressed TIFF (often 30x larger).
+      if types.contains(.png) {
+        types.remove(.tiff)
+      }
 
       // Avoid reading Microsoft Word links from bookmarks and cross-references.
       // https://github.com/p0deje/Maccy/issues/613
@@ -327,5 +352,19 @@ class Clipboard {
     }
 
     return newContents
+  }
+}
+
+// Builds TIFF from PNG only when a paste target requests it.
+private final class TIFFProvider: NSObject, NSPasteboardTypeOwner {
+  private let png: Data
+
+  init(png: Data) {
+    self.png = png
+  }
+
+  func pasteboard(_ sender: NSPasteboard, provideDataForType type: NSPasteboard.PasteboardType) {
+    guard type == .tiff, let tiff = NSBitmapImageRep(data: png)?.tiffRepresentation else { return }
+    sender.setData(tiff, forType: .tiff)
   }
 }

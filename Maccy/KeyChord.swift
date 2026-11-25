@@ -40,6 +40,9 @@ enum KeyChord: CaseIterable {
   case selectCurrentItem
   case close
   case togglePreview
+  case nextFilter
+  case previousFilter
+  case quickLook
   case unknown
 
   init(_ event: NSEvent?) {
@@ -118,6 +121,8 @@ enum KeyChord: CaseIterable {
       self = .pinOrUnpin
     case (.comma, [.command]):
       self = .openPreferences
+    case (.y, [.command]):
+      self = .quickLook
     case (.return, _),
          (.keypadEnter, _):
       self = .selectCurrentItem
@@ -125,6 +130,14 @@ enum KeyChord: CaseIterable {
       self = .close
     case (KeyChord.previewKey, KeyChord.previewModifiers):
       self = .togglePreview
+    // Space previews only while the search field is empty, so it can still be typed into a query.
+    case (.space, []) where AppState.shared.history.searchQuery.isEmpty:
+      self = .togglePreview
+    // Arrows switch filter tabs only while the search is empty; otherwise they move the text cursor.
+    case (.rightArrow, []) where AppState.shared.history.searchQuery.isEmpty:
+      self = .nextFilter
+    case (.leftArrow, []) where AppState.shared.history.searchQuery.isEmpty:
+      self = .previousFilter
     case (_, _) where !modifierFlags.isDisjoint(with: [.command, .control, .option]):
       self = .ignored
     default:

@@ -158,6 +158,17 @@ struct KeyHandlingView<Content: View>: View {
         case .togglePreview:
           appState.preview.togglePreview()
           return .handled
+        case .quickLook:
+          if let item = appState.navigator.leadHistoryItem {
+            QuickLook.shared.show(item.item)
+          }
+          return .handled
+        case .nextFilter:
+          appState.history.cycleKindFilter(by: 1)
+          return .handled
+        case .previousFilter:
+          appState.history.cycleKindFilter(by: -1)
+          return .handled
         default:
           ()
         }

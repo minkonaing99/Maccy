@@ -14,6 +14,8 @@ struct FooterItemView: View {
         accessibilityLabel: NSLocalizedString(item.title, comment: "")
       ) {
         Text(LocalizedStringKey(item.title))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
     }
     .onHover { hovering in

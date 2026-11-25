@@ -1,7 +1,21 @@
+import Defaults
 import SwiftUI
 
 struct IgnoreSettingsPane: View {
+  @Default(.detectSecrets) private var detectSecrets
+
   var body: some View {
+    VStack(alignment: .leading) {
+      Toggle(isOn: $detectSecrets) {
+        Text(verbatim: "Delete API keys, tokens and card numbers 1 minute after copying")
+      }
+      tabs
+    }
+    .frame(maxWidth: 500, minHeight: 400)
+    .padding()
+  }
+
+  private var tabs: some View {
     TabView {
       IgnoreApplicationsSettingsView()
         .tabItem {
@@ -16,8 +30,6 @@ struct IgnoreSettingsPane: View {
           Text("RegexpTab", tableName: "IgnoreSettings")
         }
     }
-    .frame(maxWidth: 500, minHeight: 400)
-    .padding()
   }
 }
 

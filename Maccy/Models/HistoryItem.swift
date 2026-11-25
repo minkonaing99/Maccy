@@ -2,7 +2,6 @@ import AppKit
 import Defaults
 import Sauce
 import SwiftData
-import Vision
 
 @Model
 class HistoryItem {
@@ -84,8 +83,6 @@ class HistoryItem {
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
 
-  @Transient private var cachedDecodedImage: NSImage?
-
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
@@ -93,28 +90,31 @@ class HistoryItem {
   }
 
   func supersedes(_ item: HistoryItem) -> Bool {
+    // Items saved before TIFF was dropped still carry it next to PNG; ignore it so re-copies merge.
+    let pngType = NSPasteboard.PasteboardType.png.rawValue
+    let tiffType = NSPasteboard.PasteboardType.tiff.rawValue
+    let ignoresTIFF = item.contents.contains { $0.type == pngType } && !contents.contains { $0.type == tiffType }
+
     return item.contents
       .filter { content in
-        !Self.transientTypes.contains(content.type)
+        !Self.transientTypes.contains(content.type) && !(ignoresTIFF && content.type == tiffType)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: {
+          $0.type == content.type && Self.sizesMayMatch($0, content) && $0.value == content.value
+        })
       }
+  }
+
+  // Compare sizes first so image blobs of unrelated items are never loaded.
+  private static func sizesMayMatch(_ lhs: HistoryItemContent, _ rhs: HistoryItemContent) -> Bool {
+    lhs.byteCount == 0 || rhs.byteCount == 0 || lhs.byteCount == rhs.byteCount
   }
 
   @MainActor
   func generateTitle() -> String {
-    let pasteboardImageData = contentData(Self.imageTypes)
-    let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
-    guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
-      Task {
-        if let recognizedText = await Self.recognizeText(
-          imageData: pasteboardImageData,
-          fileURL: universalClipboardImageURL
-        ) {
-          self.title = recognizedText
-        }
-      }
+    // Image-only items have no text title; rows label them with app and time.
+    guard !hasImageContent || hasTextContent else {
       return ""
     }
 
@@ -184,18 +184,6 @@ class HistoryItem {
     return data
   }
 
-  var image: NSImage? {
-    if let img = cachedDecodedImage {
-      return img
-    }
-    guard let data = imageData else {
-      return nil
-    }
-
-    cachedDecodedImage = NSImage(data: data)
-    return cachedDecodedImage
-  }
-
   var rtfData: Data? { contentData([.rtf]) }
   var rtf: NSAttributedString? {
     guard let data = rtfData else {
@@ -203,11 +191,6 @@ class HistoryItem {
     }
 
     return NSAttributedString(rtf: data, documentAttributes: nil)
-  }
-
-  func clearDecodedImageCache() {
-    cachedDecodedImage?.recache()
-    cachedDecodedImage = nil
   }
 
   var text: String? {
@@ -249,44 +232,19 @@ class HistoryItem {
       .compactMap { $0.value }
   }
 
-  nonisolated private static let textRecognitionQueue = DispatchQueue(
-    label: "org.p0deje.Maccy.textRecognition",
-    qos: .utility
-  )
-
-  /// Runs OCR on a dedicated queue so the blocking Vision call never occupies
-  /// a thread of Swift's cooperative pool or the main thread.
-  nonisolated private static func recognizeText(imageData: Data?, fileURL: URL?) async -> String? {
-    await withCheckedContinuation { continuation in
-      textRecognitionQueue.async {
-        continuation.resume(returning: performTextRecognition(imageData: imageData, fileURL: fileURL))
-      }
-    }
+  // Checks types only, so the image bytes are not loaded.
+  var hasImageContent: Bool {
+    let imageTypes = Set(Self.imageTypes.map(\.rawValue))
+    return contents.contains { imageTypes.contains($0.type) && $0.byteCount > 0 } || universalClipboardImage
   }
 
-  nonisolated private static func performTextRecognition(imageData: Data?, fileURL: URL?) -> String? {
-    guard let data = imageData ?? fileURL.flatMap({ try? Data(contentsOf: $0) }) else {
-      return nil
-    }
-
-    let requestHandler = VNImageRequestHandler(data: data)
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.automaticallyDetectsLanguage = true
-
-    do {
-      try requestHandler.perform([request])
-    } catch {
-      print("Unable to perform the request: \(error).")
-      return nil
-    }
-
-    guard let observations = request.results else {
-      return nil
-    }
-
-    return observations
-      .compactMap { $0.topCandidates(1).first?.string }
-      .joined(separator: "\n")
+  // Type check only. Previewable text never falls back to a stale stored title.
+  var hasTextContent: Bool {
+    let textTypes: Set<String> = [
+      NSPasteboard.PasteboardType.string.rawValue,
+      NSPasteboard.PasteboardType.rtf.rawValue,
+      NSPasteboard.PasteboardType.html.rawValue
+    ]
+    return !fileURLs.isEmpty || contents.contains { textTypes.contains($0.type) && $0.byteCount > 0 }
   }
 }

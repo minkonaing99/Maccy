@@ -25,6 +25,8 @@ struct PreviewItemView: View {
               Image(nsImage: image)
                 .resizable()
             }
+            .onTapGesture { QuickLook.shared.show(item.item) }
+            .help("Click or press ⌘Y to view full size")
           } else {
             previewImage {
               ZStack {
@@ -82,10 +84,10 @@ struct PreviewItemView: View {
         }
       }
 
-      if item.hasImage, let image = item.item.image {
+      if item.hasImage, let size = item.pixelSize {
         HStack(spacing: 3) {
           Text("Dimensions", tableName: "PreviewItemView")
-          Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
+          Text("\(Int(size.width))×\(Int(size.height))")
         }
       }
 
@@ -114,5 +116,8 @@ struct PreviewItemView: View {
       }
     }
     .controlSize(.small)
+    .onDisappear {
+      item.releasePreviewImage()
+    }
   }
 }
