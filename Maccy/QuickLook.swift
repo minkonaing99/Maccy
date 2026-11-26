@@ -10,14 +10,19 @@ final class QuickLook: NSObject, QLPreviewPanelDataSource {
   private static let extensions: [NSPasteboard.PasteboardType: String] = [
     .png: "png", .jpeg: "jpg", .tiff: "tiff", .heic: "heic"
   ]
-  private static let directory = FileManager.default.temporaryDirectory.appending(path: "maccy-quicklook")
+  nonisolated private static let directory = FileManager.default.temporaryDirectory.appending(path: "maccy-quicklook")
 
   private var url: URL?
   private var closeObserver: NSObjectProtocol?
 
+  // Leftovers from a crash while the panel was open.
+  static func clearFiles() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+
   // Clipboard images go to a unique temp file (the sandbox may not grant Quick Look the original path,
   // and a reused name lets Quick Look show a cached older image). Deleted when the panel closes.
-  static func previewURL(for item: HistoryItem) -> URL? {
+  static func previewURL(for item: HistoryItem, in directory: URL = directory) -> URL? {
     for content in item.contents {
       let type = NSPasteboard.PasteboardType(content.type)
       guard let ext = extensions[type], let data = content.value, !data.isEmpty else { continue }

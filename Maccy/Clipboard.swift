@@ -87,8 +87,9 @@ class Clipboard {
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
 
+    // {clipboard} is read before the snippet replaces it.
+    var contents = Placeholders.expandSnippet(item.contents) { pasteboard.string(forType: .string) }
     pasteboard.clearContents()
-    var contents = item.contents
 
     if removeFormatting {
       contents = clearFormatting(contents)
@@ -251,6 +252,11 @@ class Clipboard {
       return
     }
 
+    if Defaults[.cleanLinks], let cleaned = LinkCleaner.clean(contents) {
+      contents = cleaned
+      rewritePasteboard(with: cleaned)
+    }
+
     let historyItem = HistoryItem(contents: contents)
 
     if #unavailable(macOS 15.0) {
@@ -262,6 +268,26 @@ class Clipboard {
     historyItem.title = historyItem.generateTitle()
 
     onNewCopyHooks.forEach({ $0(historyItem) })
+  }
+
+  // Puts the clean link on the system clipboard and marks that change as seen, so it is not captured again.
+  @MainActor
+  private func rewritePasteboard(with contents: [HistoryItemContent]) {
+    // Another copy landed since this one was read; leave it alone.
+    guard pasteboard.changeCount == changeCount else { return }
+    pasteboard.clearContents()
+    for content in contents {
+      pasteboard.setData(content.value, forType: NSPasteboard.PasteboardType(content.type))
+    }
+    changeCount = pasteboard.changeCount
+  }
+
+  // The same ignore rules as capturing, for hotkeys that read the clipboard directly.
+  @MainActor
+  var currentContentIsIgnored: Bool {
+    if shouldIgnore(Set(pasteboard.types ?? [])) { return true }
+    if let bundle = sourceApp?.bundleIdentifier, shouldIgnore(bundle) { return true }
+    return pasteboard.pasteboardItems?.contains(where: shouldIgnore) == true
   }
 
   private func shouldIgnore(_ types: Set<NSPasteboard.PasteboardType>) -> Bool {

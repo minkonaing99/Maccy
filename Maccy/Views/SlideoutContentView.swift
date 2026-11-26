@@ -16,9 +16,9 @@ struct SlideoutContentView: View {
         EmptyView()
       }
     }
-    .padding(.horizontal)
-    .padding(.bottom)
-    .padding(.top, Popup.verticalPadding)
+    .padding(.horizontal, Popup.Metrics.inset)
+    .padding(.bottom, Popup.Metrics.edge)
+    .padding(.top, Popup.Metrics.edge)
   }
 
 }

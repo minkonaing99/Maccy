@@ -222,6 +222,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     super.close()
     let appState = AppState.shared
     QuickLook.shared.close()
+    DeletedItems.clear()
     // The panel is only hidden, so preview views never get onDisappear; drop their bitmaps here.
     appState.history.items.forEach { $0.releasePreviewImage() }
     appState.preview.state = .closed

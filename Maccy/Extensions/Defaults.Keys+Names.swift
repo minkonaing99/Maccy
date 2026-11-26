@@ -70,6 +70,7 @@ nonisolated extension Defaults.Keys {
   static let deleteAfterDays = Key<Int>("deleteAfterDays", default: 0, suite: preferencesSuite)
   static let detectSecrets = Key<Bool>("detectSecrets", default: true, suite: preferencesSuite)
   static let secretLifetime = Key<Double>("secretLifetime", default: 60, suite: preferencesSuite)
+  static let cleanLinks = Key<Bool>("cleanLinks", default: true, suite: preferencesSuite)
   static let snippets = Key<[Snippet]>("snippets", default: [], suite: preferencesSuite)
   static let sortBy = Key<Sorter.By>("sortBy", default: .lastCopiedAt, suite: preferencesSuite)
   static let suppressClearAlert = Key<Bool>("suppressClearAlert", default: false, suite: preferencesSuite)

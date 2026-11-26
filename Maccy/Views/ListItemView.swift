@@ -42,7 +42,8 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionAppearance: SelectionAppearance = .none
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
-  var imageLabel: String?
+  // SF Symbol shown in the leading column when the row has no thumbnail (text, link, file, snippet).
+  var leadingSymbol: String?
   // Shown in the shortcut column when the row has no shortcut, e.g. "2h".
   var trailingText: String?
   // Pin and delete buttons shown on the selected row, next to the item they act on.
@@ -88,58 +89,46 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     selectionIndex.map { "\($0 + 1)" }
   }
 
-  var body: some View {
-    HStack(spacing: 0) {
-      if showIcons, let appIcon {
-        VStack {
-          Spacer(minLength: 0)
-          AppImageView(appImage: appIcon, size: NSSize(width: 15, height: 15))
-          Spacer(minLength: 0)
-        }
-        .padding(.leading, 4)
-        .padding(.vertical, 5)
-      }
+  private var hasLeadingColumn: Bool {
+    image != nil || accessoryImage != nil || leadingSymbol != nil || (showIcons && appIcon != nil)
+  }
 
-      Spacer()
-        .frame(width: showIcons ? 5 : 10)
-
+  // Fixed column so every title starts at the same x, whatever the row type.
+  @ViewBuilder
+  private var leadingColumn: some View {
+    Group {
+      // Color swatch takes the column too, so hex-color rows stay aligned.
       if let accessoryImage {
         Image(nsImage: accessoryImage)
-          .accessibilityIdentifier("copy-history-item")
-          .accessibilityHidden(true)
-          .padding(.trailing, 5)
-          .padding(.vertical, 5)
-      }
-
-      if let image {
-        // Fixed box: every title starts at the same x and image rows keep text-row height.
+      } else if let image {
         Image(nsImage: image)
-          .accessibilityIdentifier("copy-history-item")
-          .accessibilityHidden(true)
-          .frame(
-            width: HistoryItemDecorator.thumbnailImageSize.width,
-            height: HistoryItemDecorator.thumbnailImageSize.height
-          )
           .clipShape(.rect(cornerRadius: 3))
-          .padding(.trailing, 6)
-          .padding(.vertical, 1)
-        if let imageLabel {
-          Text(verbatim: imageLabel)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .opacity(0.8)
-            .accessibilityHidden(true)
-            .padding(.trailing, 5)
-        }
-      } else {
-        ListItemTitleView(attributedTitle: attributedTitle, title: title)
-          .accessibilityHidden(true)
-          .padding(.trailing, 5)
+      } else if showIcons, let appIcon {
+        AppImageView(appImage: appIcon, size: NSSize(width: 16, height: 16))
+      } else if let leadingSymbol {
+        Image(systemName: leadingSymbol)
+          .font(.callout)
+          .opacity(isSelected ? 0.9 : 0.5)
+      }
+    }
+    .frame(width: Popup.Metrics.iconSize.width, height: Popup.Metrics.iconSize.height)
+    .accessibilityIdentifier("copy-history-item")
+    .accessibilityHidden(true)
+  }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      if hasLeadingColumn {
+        leadingColumn
+          .padding(.trailing, Popup.Metrics.iconGap)
       }
 
-      Spacer()
+      ListItemTitleView(attributedTitle: attributedTitle, title: title)
+        .accessibilityHidden(true)
 
-      HStack(spacing: 5) {
+      Spacer(minLength: Popup.Metrics.itemGap)
+
+      HStack(spacing: 6) {
         if onPin != nil || onDelete != nil {
           rowActions
         }
@@ -177,9 +166,9 @@ struct ListItemView<Title: View, ID: Hashable>: View {
           }
         }
       }
-      .padding(.trailing, 10)
     }
-    .frame(minHeight: Popup.itemHeight)
+    .padding(.horizontal, Popup.Metrics.rowPadding)
+    .frame(height: Popup.Metrics.rowHeight)
     .id(id)
     .frame(maxWidth: .infinity, alignment: .leading)
     .foregroundStyle(isSelected ? Color.white : .primary)

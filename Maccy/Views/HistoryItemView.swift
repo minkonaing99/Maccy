@@ -89,16 +89,28 @@ struct HistoryItemView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    // Header aligns with the title column; groupGap above every group except the first.
+    VStack(alignment: .leading, spacing: Popup.rowSpacing) {
       if let dayHeader {
         Text(verbatim: dayHeader)
           .font(.caption.weight(.semibold))
           .foregroundStyle(.secondary)
-          .padding(.leading, 10)
-          .padding(.top, index == 0 ? 0 : 6)
+          .padding(.leading, Popup.Metrics.titleLeading)
+          .padding(.top, index == 0 ? 0 : Popup.Metrics.groupGap - Popup.rowSpacing)
           .accessibilityAddTraits(.isHeader)
       }
       row
+    }
+  }
+
+  private var leadingSymbol: String {
+    if isSnippetRow { return "text.quote" }
+    switch item.kind {
+    case .text: return "text.alignleft"
+    case .link: return "link"
+    case .file: return "doc"
+    case .image: return "photo"
+    case .snippet: return "text.quote"
     }
   }
 
@@ -109,33 +121,51 @@ struct HistoryItemView: View {
       appIcon: item.applicationImage,
       image: item.thumbnailImage,
       accessoryImage: item.thumbnailImage != nil ? nil : colorSwatchImage,
-      attributedTitle: item.attributedTitle,
+      // File and image rows keep their own one-line layout while searching.
+      attributedTitle: item.fileName == nil && item.thumbnailImage == nil ? item.attributedTitle : nil,
       shortcuts: item.shortcuts,
       isSelected: item.isSelected,
-      selectionIndex: item.multiSelectionIndex,
+      // No 1/2/3 badges: joined paste goes top to bottom, not in click order.
+      selectionIndex: nil,
       selectionAppearance: selectionAppearance,
       accessibilityLabel: item.accessibilityLabel,
-      imageLabel: item.imageLabel,
+      leadingSymbol: leadingSymbol,
       trailingText: trailingText,
       isPinned: item.isPinned,
       onPin: isSnippetRow ? nil : { appState.history.togglePin(item) },
       onDelete: isSnippetRow ? nil : { deleteThroughSelection() }
     ) {
+      // One line for every row type, so all rows keep Metrics.rowHeight.
       if let fileName = item.fileName {
-        VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 6) {
           Text(verbatim: fileName)
+            .layoutPriority(1)
           Text(verbatim: item.fileFolder ?? "")
-            .font(.caption)
-            .opacity(0.6)
+            .font(.callout)
+            .opacity(0.5)
+            .truncationMode(.head)
         }
-        .padding(.vertical, 3)
+      } else if let imageLabel = item.imageLabel {
+        Text(verbatim: imageLabel)
       } else {
         Text(verbatim: item.title)
       }
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
+    // Pins keep drag-to-reorder; snippet rows are not history.
+    .modifier(DragOutModifier(item: item.item, isEnabled: item.isUnpinned && !isSnippetRow))
     .contextMenu {
+      // Not greyed out per entry: the menu may be built on every redraw and the checks cost a full pass each.
+      if !isSnippetRow, item.kind == .text || item.kind == .link, let text = item.item.text {
+        Menu("Paste as") {
+          ForEach(TextTransform.allCases, id: \.self) { transform in
+            Button(transform.title) {
+              TransformPaste.paste(text, with: transform)
+            }
+          }
+        }
+      }
       if let text = item.item.text, appState.history.kindFilter != .snippet {
         Button("Save as snippet") {
           Snippets.add(name: "", text: text)

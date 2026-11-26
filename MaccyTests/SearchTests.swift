@@ -146,6 +146,38 @@ extension SharedStateTests {
       #expect(search("m") == [])
     }
 
+    @Test("app: narrows results to the source app")
+    func appFilter() {
+      Defaults[.searchMode] = Search.Mode.exact
+      let safari = Self.historyItemWithTitle("invoice 42")
+      safari.application = "com.apple.Safari"
+      let code = Self.historyItemWithTitle("invoice draft")
+      code.application = "com.microsoft.VSCode"
+      let appItems = [HistoryItemDecorator(safari), HistoryItemDecorator(code)]
+
+      func objects(_ query: String) -> [HistoryItemDecorator] {
+        Search().search(string: query, within: appItems).map(\.object)
+      }
+
+      #expect(objects("app:safari") == [appItems[0]])
+      #expect(objects("APP:Safari") == [appItems[0]])
+      #expect(objects("app:code invoice") == [appItems[1]])
+      #expect(objects("invoice app:safari") == [appItems[0]])
+      #expect(objects("app:safari draft").isEmpty)
+      #expect(objects("app:nothere").isEmpty)
+      #expect(objects("app:") == appItems)
+    }
+
+    @Test("Highlight ranges ignore the app: word")
+    func appFilterRanges() {
+      Defaults[.searchMode] = Search.Mode.exact
+      let item = Self.historyItemWithTitle("foo bar")
+      item.application = "com.apple.Safari"
+      let decorator = HistoryItemDecorator(item)
+      let results = Search().search(string: "app:safari bar", within: [decorator])
+      #expect(results == [Search.SearchResult(score: nil, object: decorator, ranges: [range(from: 4, to: 6, in: decorator)])])
+    }
+
     private func search(_ string: String) -> [Search.SearchResult] {
       return Search().search(string: string, within: items)
     }

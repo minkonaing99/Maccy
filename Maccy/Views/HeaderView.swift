@@ -11,19 +11,18 @@ struct HeaderView: View {
     return controller.placement
   }
 
+  // Search and chips share Metrics.inset edges with rows and footer; gaps follow the 4 pt grid.
   var body: some View {
-    VStack(spacing: 6) {
+    VStack(spacing: Popup.Metrics.itemGap) {
       searchRow
       KindFilterView(history: appState.history)
-        .padding(.horizontal, Popup.horizontalPadding)
         .opacity(appState.searchVisible ? 1 : 0)
         .allowsHitTesting(appState.searchVisible)
         .accessibilityHidden(!appState.searchVisible)
     }
-    .padding(.top, Popup.verticalPadding)
-    // Gap below the filter chips so a selected first row never touches them.
-    .padding(.bottom, appState.searchVisible ? 6 : 0)
-    .padding(.horizontal, 10)
+    .padding(.top, Popup.Metrics.edge)
+    .padding(.bottom, appState.searchVisible ? Popup.Metrics.groupGap : 0)
+    .padding(.horizontal, Popup.Metrics.inset)
     .animation(.default.speed(3), value: appState.navigator.leadSelection)
     .background(.clear)
     .frame(maxHeight: !appState.searchVisible ? 0 : nil, alignment: .top)
@@ -31,33 +30,29 @@ struct HeaderView: View {
   }
 
   private var searchRow: some View {
-    HStack(alignment: .top, spacing: 0) {
-      HStack(alignment: .center, spacing: 0) {
-        ListHeaderView(
-          searchFocused: $searchFocused,
-          searchQuery: $appState.history.searchQuery
-        )
-        .padding(.horizontal, Popup.horizontalPadding)
+    HStack(alignment: .center, spacing: Popup.Metrics.itemGap) {
+      ListHeaderView(
+        searchFocused: $searchFocused,
+        searchQuery: $appState.history.searchQuery
+      )
 
-        ToolbarButton {
-          controller.togglePreview()
-        } label: {
-          Image(
-            systemName: previewPlacement == .right
-              ? "sidebar.left" : "sidebar.right"
-          )
-        }
-        .shortcutKeyHelp(
-          name: .togglePreview,
-          key: controller.state.isOpen ? "ClosePreview" : "OpenPreview",
-          tableName: "PreviewItemView",
-          replacementKey: "previewKey"
+      ToolbarButton {
+        controller.togglePreview()
+      } label: {
+        Image(
+          systemName: previewPlacement == .right
+            ? "sidebar.left" : "sidebar.right"
         )
-        .padding(.trailing, Popup.horizontalPadding)
       }
-      .opacity(appState.searchVisible ? 1 : 0)
-      .accessibilityHidden(!appState.searchVisible)
-      .layoutPriority(1)
+      .shortcutKeyHelp(
+        name: .togglePreview,
+        key: controller.state.isOpen ? "ClosePreview" : "OpenPreview",
+        tableName: "PreviewItemView",
+        replacementKey: "previewKey"
+      )
     }
+    .opacity(appState.searchVisible ? 1 : 0)
+    .accessibilityHidden(!appState.searchVisible)
+    .layoutPriority(1)
   }
 }

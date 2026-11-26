@@ -169,6 +169,15 @@ struct KeyHandlingView<Content: View>: View {
         case .previousFilter:
           appState.history.cycleKindFilter(by: -1)
           return .handled
+        case .undoDelete:
+          let restored = DeletedItems.undo()
+          if let first = restored.first, appState.history.items.contains(first) {
+            appState.navigator.select(item: first)
+          } else {
+            appState.navigator.highlightFirst()
+          }
+          appState.popup.needsResize = true
+          return .handled
         default:
           ()
         }

@@ -1,5 +1,6 @@
 import AppKit
 import Defaults
+import KeyboardShortcuts
 
 nonisolated struct Snippet: Codable, Defaults.Serializable, Identifiable, Equatable {
   var id = UUID()
@@ -29,6 +30,7 @@ enum Snippets {
   }
 
   static func remove(id: Snippet.ID) {
+    KeyboardShortcuts.reset(SnippetHotkeys.name(for: id))
     Defaults[.snippets].removeAll { $0.id == id }
   }
 

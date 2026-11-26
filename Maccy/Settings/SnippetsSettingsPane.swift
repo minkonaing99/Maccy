@@ -1,4 +1,5 @@
 import Defaults
+import KeyboardShortcuts
 import SwiftUI
 
 // Two-column editor: snippet list on the left, name and text on the right.
@@ -121,7 +122,12 @@ struct SnippetsSettingsPane: View {
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.1)))
         }
-        Text(verbatim: "Saved as you type. Use it from the Snippets tab in the popup.")
+        HStack(spacing: 8) {
+          Text(verbatim: "Shortcut").font(.caption).foregroundStyle(.secondary)
+          KeyboardShortcuts.Recorder(for: SnippetHotkeys.name(for: snippet.id))
+          Spacer()
+        }
+        Text(verbatim: "Placeholders: {date}, {time}, {clipboard}. Saved as you type.")
           .font(.caption)
           .foregroundStyle(.secondary)
       }

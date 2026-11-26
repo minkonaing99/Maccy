@@ -45,12 +45,22 @@ struct GeneralSettingsPane: View {
           .accessibilityLabel(Text("Delete", tableName: "GeneralSettings"))
       }
       Settings.Section(
-        bottomDivider: true,
         label: { Text("ShowPreview", tableName: "GeneralSettings") }
       ) {
         KeyboardShortcuts.Recorder(for: .togglePreview)
           .help(Text("ShowPreviewTooltip", tableName: "GeneralSettings"))
           .accessibilityLabel(Text("ShowPreview", tableName: "GeneralSettings"))
+      }
+      Settings.Section(label: { Text(verbatim: "Paste as plain text") }) {
+        KeyboardShortcuts.Recorder(for: .pastePlain)
+          .help(Text(verbatim: "Anywhere: paste the clipboard without formatting"))
+      }
+      Settings.Section(
+        bottomDivider: true,
+        label: { Text(verbatim: "Save as snippet") }
+      ) {
+        KeyboardShortcuts.Recorder(for: .saveSnippet)
+          .help(Text(verbatim: "Anywhere: save the copied text as a new snippet"))
       }
 
       Settings.Section(

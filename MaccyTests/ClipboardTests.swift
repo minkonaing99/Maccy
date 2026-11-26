@@ -347,6 +347,63 @@ extension SharedStateTests {
       #expect(Set(copied.contents.map(\.type)) == [stringType.rawValue])
     }
 
+    @Test("Copying a tracked link stores and re-copies the clean link")
+    func cleansTrackedLink() async throws {
+      let saved = Defaults[.cleanLinks]
+      defer { Defaults[.cleanLinks] = saved }
+      Defaults[.cleanLinks] = true
+
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        pasteboard.setString("https://example.com/p?id=1&utm_source=news", forType: .string)
+      })
+      let copied = try #require(copies.first)
+      #expect(copied.text == "https://example.com/p?id=1")
+      #expect(copied.title == "https://example.com/p?id=1")
+      #expect(pasteboard.string(forType: .string) == "https://example.com/p?id=1")
+    }
+
+    @Test("Cleaning a link drops its rich text copies")
+    func cleanedLinkDropsRichText() async throws {
+      let saved = Defaults[.cleanLinks]
+      defer { Defaults[.cleanLinks] = saved }
+      Defaults[.cleanLinks] = true
+
+      let link = "https://example.com/p?utm_source=news"
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        pasteboard.setString(link, forType: .string)
+        pasteboard.setString("<a href=\"\(link)\">\(link)</a>", forType: .html)
+      })
+      let copied = try #require(copies.first)
+      #expect(!copied.contents.contains { $0.type == htmlType.rawValue })
+      #expect(pasteboard.data(forType: .html) == nil)
+      #expect(pasteboard.string(forType: .string) == "https://example.com/p")
+    }
+
+    @Test("Link cleaning can be turned off")
+    func keepsLinkWhenDisabled() async throws {
+      let saved = Defaults[.cleanLinks]
+      defer { Defaults[.cleanLinks] = saved }
+      Defaults[.cleanLinks] = false
+
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        pasteboard.setString("https://example.com/p?utm_source=news", forType: .string)
+      })
+      #expect(try #require(copies.first).text == "https://example.com/p?utm_source=news")
+      #expect(pasteboard.string(forType: .string) == "https://example.com/p?utm_source=news")
+    }
+
+    @Test("Copying a snippet fills its placeholders")
+    func snippetPlaceholders() {
+      pasteboard.clearContents()
+      pasteboard.setString("earlier", forType: .string)
+      clipboard.copy(Snippet(name: "", text: "x {clipboard} y").historyItem)
+      clipboard.changeCount = pasteboard.changeCount
+      #expect(pasteboard.string(forType: .string) == "x earlier y")
+    }
+
     private func waitForCopies(expectingCopy: Bool = true, after trigger: () -> Void) async throws -> [HistoryItem] {
       var copies: [HistoryItem] = []
       clipboard.onNewCopy { copies.append($0) }

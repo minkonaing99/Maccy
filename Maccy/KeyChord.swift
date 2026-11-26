@@ -43,6 +43,7 @@ enum KeyChord: CaseIterable {
   case nextFilter
   case previousFilter
   case quickLook
+  case undoDelete
   case unknown
 
   init(_ event: NSEvent?) {
@@ -123,6 +124,9 @@ enum KeyChord: CaseIterable {
       self = .openPreferences
     case (.y, [.command]):
       self = .quickLook
+    // Only while a delete can be undone; otherwise Cmd-Z undoes typing in the search field.
+    case (.z, [.command]) where DeletedItems.canUndo:
+      self = .undoDelete
     case (.return, _),
          (.keypadEnter, _):
       self = .selectCurrentItem

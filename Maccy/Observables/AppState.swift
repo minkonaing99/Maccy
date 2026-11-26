@@ -8,7 +8,7 @@ import SwiftUI
 class AppState: Sendable {
   static let shared = AppState(history: History.shared, footer: Footer())
 
-  let multiSelectionEnabled = false
+  let multiSelectionEnabled = true
 
   var appDelegate: AppDelegate?
   var popup: Popup
@@ -62,7 +62,13 @@ class AppState: Sendable {
     if !navigator.selection.isEmpty {
       if navigator.isMultiSelectInProgress {
         navigator.isManualMultiSelect = false
-        history.startPasteStack(selection: &navigator.selection, flags: modifierFlags)
+        // Joined into one paste instead of the one-by-one paste stack.
+        let order = history.items.toArray()
+        if JoinedPaste.join(navigator.selection.items, order: order) != nil {
+          JoinedPaste.paste(navigator.selection.items, order: order, flags: modifierFlags)
+        } else {
+          history.select(navigator.selection.first, flags: modifierFlags)
+        }
       } else {
         history.select(navigator.selection.first, flags: modifierFlags)
       }
@@ -99,6 +105,9 @@ class AppState: Sendable {
     guard let leadItem = navigator.leadHistoryItem else { return }
     let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
+    if history.kindFilter != .snippet {
+      DeletedItems.remember(navigator.selection.items)
+    }
     withTransaction(Transaction()) {
       navigator.selection.forEach { _, item in
         history.delete(item)

@@ -25,7 +25,7 @@ struct FooterView: View {
         .padding(.bottom, Popup.verticalSeparatorPadding)
 
       // One row instead of three stacked rows, so the footer leaves room for history.
-      HStack(spacing: 4) {
+      HStack(spacing: Popup.rowSpacing) {
         clearItems
         ForEach(footer.items.suffix(from: 2)) { item in
           FooterItemView(item: item)
@@ -33,9 +33,10 @@ struct FooterView: View {
         }
       }
     }
+    .padding(.horizontal, Popup.Metrics.inset)
     .invisible(!showFooter)
     .frame(maxHeight: showFooter ? nil : 0)
-    .padding(.bottom, showFooter ? Popup.verticalPadding : 0)
+    .padding(.bottom, showFooter ? Popup.Metrics.edge : 0)
     .readHeight(appState, into: \.popup.footerHeight)
   }
 

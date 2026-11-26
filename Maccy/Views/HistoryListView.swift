@@ -35,14 +35,13 @@ struct HistoryListView: View {
     return false
   }
 
+  // A visible header already ends with Metrics.groupGap; without it, keep the popup's top margin.
   private var topPadding: CGFloat {
-    return Popup.verticalSeparatorPadding
+    return appState.searchVisible ? 0 : Popup.Metrics.edge
   }
 
   private var bottomPadding: CGFloat {
-    return showFooter
-      ? Popup.verticalSeparatorPadding
-      : (Popup.verticalSeparatorPadding - 1)
+    return showFooter ? Popup.verticalSeparatorPadding : Popup.Metrics.edge
   }
 
   private func topSeparator() -> some View {
@@ -97,6 +96,7 @@ struct HistoryListView: View {
     }
     // Pins get the same top gap whether or not unpinned history follows (e.g. a filter tab with only pins).
     .padding(.top, topPinsVisible || pasteStackVisible ? topPadding : 0)
+    .padding(.horizontal, Popup.Metrics.inset)
     .readHeight(appState, into: \.popup.extraTopHeight)
 
     ScrollView {
@@ -106,7 +106,8 @@ struct HistoryListView: View {
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
-        .padding(.trailing, 10)
+        // Same edges as header and footer; the scroller sits in the outer margin.
+        .padding(.horizontal, Popup.Metrics.inset)
         .task(id: appState.navigator.scrollTarget) {
           guard appState.navigator.scrollTarget != nil else { return }
 
@@ -147,7 +148,6 @@ struct HistoryListView: View {
           }
         }
       }
-      .contentMargins(.leading, 10, for: .scrollIndicators)
       .contentMargins(.top, scrollTopPadding, for: .scrollIndicators)
       .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
     }
@@ -163,6 +163,7 @@ struct HistoryListView: View {
       }
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
+    .padding(.horizontal, Popup.Metrics.inset)
     .readHeight(appState, into: \.popup.extraBottomHeight)
   }
 }

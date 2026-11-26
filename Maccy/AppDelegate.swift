@@ -47,6 +47,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     Clipboard.shared.onNewCopy { History.shared.add($0) }
     Clipboard.shared.start()
+    SnippetHotkeys.start()
+    KeyboardShortcuts.onKeyUp(for: .pastePlain) { PlainPaste.perform() }
+    KeyboardShortcuts.onKeyUp(for: .saveSnippet) { [weak self] in
+      if QuickSnippet.saveClipboard() {
+        self?.flashStatusItem()
+      }
+    }
+    DragPayload.clearFiles()
+    QuickLook.clearFiles()
 
     Task {
       for await _ in Defaults.updates(.clipboardCheckInterval, initial: false) {
@@ -111,6 +120,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       onClose: { AppState.shared.popup.reset() }
     ) {
       ContentView()
+    }
+  }
+
+  // Brief check mark in the menu bar: the only sign a background hotkey worked.
+  private func flashStatusItem() {
+    let button = statusItem.button
+    button?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "Saved")
+    Task {
+      try? await Task.sleep(for: .seconds(1))
+      button?.image = Defaults[.menuIcon].image
     }
   }
 

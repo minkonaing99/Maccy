@@ -17,7 +17,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     NSSize(width: Defaults[.previewWidth], height: NSScreen.forPopup?.visibleFrame.height ?? 1536)
   }
   // One fixed box for every thumbnail: titles line up and image rows stay text-row height.
-  static var thumbnailImageSize: NSSize { NSSize(width: 40, height: Popup.itemHeight - 2) }
+  static var thumbnailImageSize: NSSize { Popup.Metrics.iconSize }
 
   let id = UUID()
 
@@ -45,14 +45,26 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
+  // Bundle id and app name, looked up once for app: search instead of on every key press.
+  @ObservationIgnored
+  private(set) lazy var appSearchText: String = [item.application, application]
+    .compactMap { $0 }
+    .joined(separator: " ")
+    .lowercased()
+
   var hasImage: Bool { item.hasImageContent }
 
   // Contents never change after copy, so the kind is computed once instead of decoding text per filter pass.
   @ObservationIgnored
   private(set) lazy var kind: ItemKind = ItemKind.of(item)
 
+  // One read of the image bytes for both the dimensions and the file size lines.
   @ObservationIgnored
-  private(set) lazy var pixelSize: CGSize? = item.imageData.flatMap(ImageThumbnailer.pixelSize)
+  private lazy var imageInfo: (pixelSize: CGSize?, byteCount: Int)? = item.imageData.map {
+    (ImageThumbnailer.pixelSize(of: $0), $0.count)
+  }
+
+  var pixelSize: CGSize? { imageInfo?.pixelSize }
 
   @MainActor
   func releasePreviewImage() {
@@ -72,9 +84,8 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
-  @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
+  var imageSize: String? {
+    imageInfo.map { ByteCountFormatter.string(fromByteCount: Int64($0.byteCount), countStyle: .file) }
   }
 
   // 10k characters seems to be more than enough on large displays
@@ -214,10 +225,20 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     guard previewImageGenerationTask == nil else {
       return
     }
+    // Reading the bytes is quick; downsampling a large screenshot is not, so it runs off the main actor
+    // and arrow keys keep moving while the spinner shows.
+    let data = item.imageData
+    let box = Self.previewImageSize
     previewImageGenerationTask = Task { [weak self] in
-      guard !Task.isCancelled else { return }
-      self?.generatePreviewImage()
+      let image = await Self.renderPreview(data, fitting: box)
+      guard !Task.isCancelled, let self else { return }
+      self.previewImage = image
     }
+  }
+
+  @concurrent
+  nonisolated static func renderPreview(_ data: Data?, fitting box: NSSize) async -> NSImage? {
+    data.flatMap { ImageThumbnailer.thumbnail(of: $0, fitting: box) }
   }
 
   @MainActor
@@ -225,8 +246,14 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     if let image = previewImage {
       return image
     }
-    ensurePreviewImage()
-    _ = await previewImageGenerationTask?.result
+    // One retry when the render was released under a caller that still wants it.
+    for _ in 0..<2 {
+      ensurePreviewImage()
+      guard let task = previewImageGenerationTask else { break }
+      _ = await task.result
+      guard !Task.isCancelled else { return nil }
+      if previewImage != nil || previewImageGenerationTask != nil { break }
+    }
     return previewImage
   }
 

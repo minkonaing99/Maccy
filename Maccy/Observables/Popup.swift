@@ -17,8 +17,22 @@ enum PopupState {
 
 @Observable
 class Popup {
-  static let verticalSeparatorPadding = 6.0
-  static let horizontalSeparatorPadding = 6.0
+  // One spacing system on a 4 pt grid. Every element shares the same outer edges.
+  enum Metrics {
+    static let inset: CGFloat = 12        // left/right edge of search, chips, rows and footer
+    static let edge: CGFloat = 10         // top and bottom margin of the popup
+    static let rowPadding: CGFloat = 8    // content inset inside a row's highlight
+    static let rowHeight: CGFloat = 28
+    static let iconSize = NSSize(width: 32, height: 22)
+    static let iconGap: CGFloat = 8
+    static let titleLeading: CGFloat = rowPadding + iconSize.width + iconGap
+    static let groupGap: CGFloat = 12     // between groups (chips -> list, sections)
+    static let itemGap: CGFloat = 8       // inside a group (search -> chips)
+  }
+
+  static let verticalSeparatorPadding = 8.0
+  // Containers carry Metrics.inset, so dividers need no extra horizontal padding.
+  static let horizontalSeparatorPadding = 0.0
   static let verticalPadding: CGFloat = 5
   static let horizontalPadding: CGFloat = 5
   static let minimumPreviewHeight: CGFloat = 150
@@ -119,7 +133,7 @@ class Popup {
   // Room for two day headers ("Today", "Older") so they do not eat into the visible rows.
   static let dayHeaderAllowance: CGFloat = 2 * 22
   static var maxListHeight: CGFloat {
-    visibleRows * (itemHeight + rowSpacing) + 2 * verticalSeparatorPadding + dayHeaderAllowance
+    visibleRows * (Metrics.rowHeight + rowSpacing) + 2 * verticalSeparatorPadding + dayHeaderAllowance
   }
 
   func resize(height: CGFloat) {
